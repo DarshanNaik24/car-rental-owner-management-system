@@ -50,8 +50,8 @@ management:
     health:
       show-details: never
 
+      
 
-  
-      logging:
+  logging:
   level:
     org.springframework.web.cors: DEBUG
