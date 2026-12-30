@@ -59,12 +59,55 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityWebFilterChain securityWebFilterChain(ServerHttpSecurity http) {
-        // Stateless JWT API -> CSRF disabled (Bearer token in Authorization header)
-        http.csrf(ServerHttpSecurity.CsrfSpec::disable)
-            .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
-            .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
-            .securityContextRepository(NoOpServerSecurityContextRepository.getInstance());
+public CorsConfigurationSource corsConfigurationSource(
+        @Value("${ALLOWED_ORIGINS:http://localhost:5173}")
+        String allowedOrigins) {
+
+    CorsConfiguration config = new CorsConfiguration();
+
+    config.setAllowedOrigins(
+            Arrays.stream(allowedOrigins.split(","))
+                    .map(String::trim)
+                    .filter(origin -> !origin.isEmpty())
+                    .toList()
+    );
+
+    config.setAllowedMethods(List.of(
+            "GET",
+            "POST",
+            "PUT",
+            "PATCH",
+            "DELETE",
+            "OPTIONS"
+    ));
+
+    config.setAllowedHeaders(List.of("*"));
+    config.setAllowCredentials(true);
+    config.setMaxAge(3600L);
+    System.out.println("CORS RAW ORIGIN: [" + allowedOrigins + "]");
+System.out.println("CORS CONFIGURED ORIGINS: " + config.getAllowedOrigins());
+
+    UrlBasedCorsConfigurationSource source =
+            new UrlBasedCorsConfigurationSource();
+
+    source.registerCorsConfiguration("/**", config);
+
+    return source;
+}
+
+   @Bean
+public SecurityWebFilterChain securityWebFilterChain(
+        ServerHttpSecurity http,
+        CorsConfigurationSource corsConfigurationSource) {
+
+    http.cors(cors ->
+            cors.configurationSource(corsConfigurationSource))
+        .csrf(ServerHttpSecurity.CsrfSpec::disable)
+        .httpBasic(ServerHttpSecurity.HttpBasicSpec::disable)
+        .formLogin(ServerHttpSecurity.FormLoginSpec::disable)
+        .securityContextRepository(
+            NoOpServerSecurityContextRepository.getInstance()
+        );
 
         if (!authEnabled) {
             return http.authorizeExchange(ex -> ex.anyExchange().permitAll()).build();

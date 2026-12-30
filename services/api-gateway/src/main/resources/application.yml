@@ -15,20 +15,7 @@ spring:
         response-timeout: 65s
       default-filters:
         - DedupeResponseHeader=Access-Control-Allow-Origin Access-Control-Allow-Credentials, RETAIN_UNIQUE
-      globalcors:
-        cors-configurations:
-          '[/**]':
-            allowedOriginPatterns: ${ALLOWED_ORIGINS:http://localhost:5173}
-            allowedMethods:
-              - GET
-              - POST
-              - PUT
-              - PATCH
-              - DELETE
-              - OPTIONS
-            allowedHeaders: "*"
-            allowCredentials: true
-            maxAge: 3600
+      
       routes:
         - id: fleet-service
           uri: ${FLEET_SERVICE_URL:http://localhost:8081}
@@ -62,3 +49,9 @@ management:
   endpoint:
     health:
       show-details: never
+
+
+  
+      logging:
+  level:
+    org.springframework.web.cors: DEBUG
