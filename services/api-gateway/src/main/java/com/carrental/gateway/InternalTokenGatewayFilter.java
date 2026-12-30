@@ -27,8 +27,15 @@ public class InternalTokenGatewayFilter implements GlobalFilter, Ordered {
                 .headers(headers -> headers.remove(HEADER_NAME));
 
         if (internalToken != null && !internalToken.isBlank()) {
-            builder.header(HEADER_NAME, internalToken);
-        }
+    builder.header(HEADER_NAME, internalToken);
+
+    System.out.println("GATEWAY INTERNAL TOKEN DEBUG");
+    System.out.println("Token configured: true");
+    System.out.println("Token length: " + internalToken.length());
+} else {
+    System.out.println("GATEWAY INTERNAL TOKEN DEBUG");
+    System.out.println("Token configured: false");
+}
 
         return chain.filter(exchange.mutate().request(builder.build()).build());
     }

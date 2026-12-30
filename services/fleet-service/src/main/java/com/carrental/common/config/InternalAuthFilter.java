@@ -46,6 +46,22 @@ public class InternalAuthFilter extends OncePerRequestFilter {
         }
 
         String provided = request.getHeader(HEADER_NAME);
+        System.out.println("FLEET INTERNAL TOKEN DEBUG");
+
+System.out.println("Expected token length: "
+        + internalToken.length());
+
+System.out.println("Received token present: "
+        + (provided != null));
+
+System.out.println("Received token length: "
+        + (provided == null ? 0 : provided.length()));
+
+System.out.println("Tokens match: "
+        + (provided != null && MessageDigest.isEqual(
+                internalToken.getBytes(StandardCharsets.UTF_8),
+                provided.getBytes(StandardCharsets.UTF_8))));
+        
         if (provided == null || !MessageDigest.isEqual(
                 internalToken.getBytes(StandardCharsets.UTF_8),
                 provided.getBytes(StandardCharsets.UTF_8))) {
