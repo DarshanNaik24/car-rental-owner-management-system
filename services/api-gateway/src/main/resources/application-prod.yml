@@ -1,0 +1,8 @@
+# Production profile: startup fails fast if mandatory credentials are missing or weak.
+app:
+  security:
+    auth-enabled: true
+    owner-username: ${OWNER_USERNAME}
+    owner-password-hash: ${OWNER_PASSWORD_HASH}
+    jwt-secret: ${JWT_SECRET}
+    jwt-expiration-seconds: ${JWT_EXPIRATION_SECONDS:28800}

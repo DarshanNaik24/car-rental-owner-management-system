@@ -10,10 +10,11 @@ import {
   Settings,
   ShieldCheck,
   ChevronRight,
+  LogOut,
   X
 } from 'lucide-react';
 
-export const Sidebar = ({ currentTab, setCurrentTab, mobileOpen, setMobileOpen }) => {
+export const Sidebar = ({ currentTab, setCurrentTab, mobileOpen, setMobileOpen, onLogout, authEnabled }) => {
   const menuItems = [
     { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
     { id: 'cars', label: 'My Cars', icon: Car },
@@ -95,6 +96,15 @@ export const Sidebar = ({ currentTab, setCurrentTab, mobileOpen, setMobileOpen }
           <p className="text-[11px] text-slate-400 leading-snug">
             Single-owner business system. Multi-car tracking & income records.
           </p>
+          {authEnabled && onLogout && (
+            <button
+              onClick={onLogout}
+              className="mt-3 w-full flex items-center justify-center gap-2 px-3 py-1.5 rounded-lg bg-slate-700/70 hover:bg-rose-600/80 text-slate-200 hover:text-white text-xs font-semibold transition-colors"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+              <span>Sign Out</span>
+            </button>
+          )}
         </div>
       </aside>
     </>

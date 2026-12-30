@@ -1,0 +1,143 @@
+# Render Blueprint for AutoOwner Car Rental Owner Management System
+# All 5 microservices run on Render Free Tier (512 MB RAM) in Singapore region.
+# IMPORTANT: No secrets are stored here. Fill in `sync: false` values in the Render Dashboard.
+
+services:
+  - type: web
+    name: carrental-api-gateway
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./services/api-gateway/Dockerfile
+    dockerContext: ./services/api-gateway
+    healthCheckPath: /actuator/health
+    autoDeploy: true
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: ALLOWED_ORIGINS
+        sync: false
+      - key: OWNER_USERNAME
+        sync: false
+      - key: OWNER_PASSWORD_HASH
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: JWT_EXPIRATION_SECONDS
+        value: "28800"
+      - key: INTERNAL_SERVICE_TOKEN
+        sync: false
+      - key: FLEET_SERVICE_URL
+        sync: false
+      - key: CUSTOMER_SERVICE_URL
+        sync: false
+      - key: RENTAL_SERVICE_URL
+        sync: false
+      - key: PAYMENT_SERVICE_URL
+        sync: false
+
+  - type: web
+    name: carrental-fleet-service
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./services/fleet-service/Dockerfile
+    dockerContext: ./services/fleet-service
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: INTERNAL_SERVICE_TOKEN
+        sync: false
+      - key: RENTAL_SERVICE_URL
+        sync: false
+      - key: UPLOAD_DIR
+        value: /app/uploads
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: CLOUDINARY_FOLDER
+        value: car-rental
+
+  - type: web
+    name: carrental-customer-service
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./services/customer-service/Dockerfile
+    dockerContext: ./services/customer-service
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: INTERNAL_SERVICE_TOKEN
+        sync: false
+      - key: RENTAL_SERVICE_URL
+        sync: false
+
+  - type: web
+    name: carrental-rental-service
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./services/rental-service/Dockerfile
+    dockerContext: ./services/rental-service
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: INTERNAL_SERVICE_TOKEN
+        sync: false
+      - key: FLEET_SERVICE_URL
+        sync: false
+      - key: CUSTOMER_SERVICE_URL
+        sync: false
+      - key: PAYMENT_SERVICE_URL
+        sync: false
+
+  - type: web
+    name: carrental-payment-service
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./services/payment-service/Dockerfile
+    dockerContext: ./services/payment-service
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: SPRING_PROFILES_ACTIVE
+        value: prod
+      - key: SPRING_DATASOURCE_URL
+        sync: false
+      - key: SPRING_DATASOURCE_USERNAME
+        sync: false
+      - key: SPRING_DATASOURCE_PASSWORD
+        sync: false
+      - key: INTERNAL_SERVICE_TOKEN
+        sync: false
+      - key: RENTAL_SERVICE_URL
+        sync: false

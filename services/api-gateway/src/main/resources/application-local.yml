@@ -1,0 +1,8 @@
+# Local development profile: authentication is optional so local dev keeps working out of the box.
+app:
+  security:
+    auth-enabled: ${AUTH_ENABLED:false}
+    owner-username: ${OWNER_USERNAME:}
+    owner-password-hash: ${OWNER_PASSWORD_HASH:}
+    jwt-secret: ${JWT_SECRET:}
+    jwt-expiration-seconds: ${JWT_EXPIRATION_SECONDS:28800}

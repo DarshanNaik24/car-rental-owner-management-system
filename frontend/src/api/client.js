@@ -7,12 +7,24 @@ const api = axios.create({
   },
 });
 
+api.interceptors.request.use((config) => {
+  const token = sessionStorage.getItem('autoowner_token');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
 api.interceptors.response.use(
   (response) => {
     // Return the response data directly
     return response.data;
   },
   (error) => {
+    if (error.response?.status === 401) {
+      sessionStorage.removeItem('autoowner_token');
+      window.dispatchEvent(new Event('autoowner:unauthorized'));
+    }
     const message =
       error.response?.data?.message ||
       error.response?.data?.data ||
@@ -21,6 +33,12 @@ api.interceptors.response.use(
     return Promise.reject(new Error(message));
   }
 );
+
+export const authApi = {
+  login: (username, password) => api.post('/auth/login', { username, password }),
+  me: () => api.get('/auth/me'),
+  logout: () => api.post('/auth/logout'),
+};
 
 export const vehicleApi = {
   getAll: (search, status) => api.get('/vehicles', { params: { search, status } }),

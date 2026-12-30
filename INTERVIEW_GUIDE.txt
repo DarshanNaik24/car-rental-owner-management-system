@@ -1,0 +1,434 @@
+================================================================================
+AUTOOWNER — CAR RENTAL OWNER MANAGEMENT SYSTEM
+COMPLETE PROJECT & INTERVIEW PREPARATION GUIDE
+================================================================================
+
+1. ELEVATOR PITCH (HOW TO INTRODUCE THIS PROJECT)
+--------------------------------------------------------------------------------
+"AutoOwner is a full-stack Car Rental Owner Management System built exclusively
+for a vehicle owner to run their personal car rental business — tracking cars,
+customers, bookings, pickup/return inspections, photos, installment payments,
+and financial reports.
+
+I started with a clean modular monolith in Spring Boot and React, then migrated
+it into a simple microservices architecture with 4 domain services (Fleet,
+Customer, Rental, Payment) behind a Spring Cloud API Gateway. Each service
+owns its own PostgreSQL database managed by Flyway migrations, and services
+communicate via Spring RestClient with denormalized snapshot fields so it is
+ready for Apache Kafka and payment gateway integration next."
+
+
+2. PROBLEM STATEMENT & SCOPE
+--------------------------------------------------------------------------------
+- Built specifically for a single car rental business owner (NOT a public
+  customer booking portal).
+- No unnecessary customer auth, registration, or multi-tenant complexity.
+- Solves real day-to-day pain points:
+  * Knowing which cars are AVAILABLE, RENTED, or in MAINTENANCE in real time
+  * Preventing double-booking of an already rented car
+  * Tracking odometer readings, fuel levels, damages, and missing accessories
+  * Comparing pickup vs. return vehicle condition side-by-side
+  * Tracking partial/advance payments and exact outstanding balances
+  * Generating car-wise, customer-wise, and monthly revenue/distance reports
+
+
+3. TECHNOLOGY STACK
+--------------------------------------------------------------------------------
+Frontend:
+  - React 18 + Vite 6 (ES Modules)
+  - Tailwind CSS 3 + Lucide React icons
+  - Axios (centralized API client with interceptors at frontend/src/api/client.js)
+  - Recharts (interactive monthly income & distance charts)
+
+Backend (Microservices):
+  - Java 21 / 25
+  - Spring Boot 3.2.5 (Web, Data JPA, Validation)
+  - Spring Cloud Gateway 2023.0.1 (api-gateway)
+  - Spring RestClient (simple synchronous inter-service HTTP communication)
+  - Flyway (automated versioned database migrations)
+  - PostgreSQL 16/18 (database-per-service isolation)
+
+DevOps & Deployment:
+  - Docker & Docker Compose (multi-stage Dockerfiles)
+  - Nginx reverse proxy (serves built React app + proxies /api/ to api-gateway)
+
+
+4. ARCHITECTURE OVERVIEW (MONOLITH -> MICROSERVICES)
+--------------------------------------------------------------------------------
+Original Architecture (kept as backup in backend/):
+  - Modular monolith: single Spring Boot app on port 8080, single PostgreSQL DB
+    with foreign keys across all 8 tables.
+
+Current Microservices Architecture (services/):
+
+  React Frontend (Vite :5173 / Nginx :80)
+              |
+              v   /api/**
+     api-gateway (:8080)  [Spring Cloud Gateway]
+     |-- /api/vehicles/**, /api/inspections/**, /api/photos/**, /api/uploads/**
+     |        --> fleet-service (:8081)    --> fleet_db
+     |-- /api/customers/**
+     |        --> customer-service (:8082) --> customer_db
+     |-- /api/rentals/**, /api/dashboard/**, /api/reports/**
+     |        --> rental-service (:8083)   --> rental_db
+     |-- /api/payments/**
+              --> payment-service (:8084)  --> payment_db
+
+Why this specific split?
+  - Balanced simplicity (4 domain services + 1 gateway — no Eureka/Config
+    Server bloat).
+  - High cohesion: vehicles, inspections, checklists, and photos all relate to
+    the physical car, so they live together in fleet-service.
+  - payment-service is isolated so adding a payment gateway (Razorpay/Stripe)
+    and Kafka events later touches only one service cleanly.
+
+
+5. MICROSERVICES BREAKDOWN
+--------------------------------------------------------------------------------
+A. api-gateway (Port 8080)
+   - Single entry point for the React frontend.
+   - Routes requests by path prefix to internal services via env-configurable
+     URLs (FLEET_SERVICE_URL, CUSTOMER_SERVICE_URL, RENTAL_SERVICE_URL,
+     PAYMENT_SERVICE_URL).
+   - Handles global CORS configuration.
+   - Includes Actuator health endpoint (/actuator/health).
+   - Uses `spring.cloud.gateway.httpclient.pool.type: disabled` to avoid stale
+     localhost keep-alive socket hangs on Windows.
+
+B. fleet-service (Port 8081 | Database: fleet_db)
+   - Tables: vehicles, checklist_items, inspections, inspection_results,
+             rental_photos.
+   - Flyway: V1__init_fleet_schema.sql, V2__seed_default_checklist.sql
+     (seeds 12 default inspection items across INTERIOR, EXTERIOR, MECHANICAL,
+     ACCESSORIES).
+   - Responsibilities:
+     * Full CRUD for vehicles + status updates (AVAILABLE / RENTED / MAINTENANCE)
+     * Odometer updates when a rental completes
+     * Vehicle image upload & static serving (/api/uploads/**)
+     * Pickup and return inspections + custom checklist items
+     * Side-by-side inspection comparison highlighting NEW issues (return =
+       NOT_OK when pickup was not NOT_OK)
+     * Photo gallery linked to rental, vehicle, or inspection
+     * Cleanup endpoints for inspections/photos when a rental is deleted
+
+C. customer-service (Port 8082 | Database: customer_db)
+   - Tables: customers.
+   - Flyway: V1__init_customer_schema.sql.
+   - Responsibilities:
+     * Full CRUD & search (by name, phone, email) for customer records
+     * Enforces unique primary phone number
+     * Enriches customer responses with totalRentals, totalSpent, and
+       outstandingBalance fetched from rental-service (with graceful fallback)
+     * Exposes GET /api/customers/internal/{id} (returns raw customer with NO
+       callback to rental-service, preventing circular calls!)
+     * Deleting a customer triggers cascade deletion of its rentals in
+       rental-service
+
+D. rental-service (Port 8083 | Database: rental_db)
+   - Tables: rentals (stores denormalized snapshot fields: vehicle_registration,
+             vehicle_name, vehicle_manufacturer, customer_name, customer_phone).
+   - Flyway: V1__init_rental_schema.sql.
+   - Inter-service clients (Spring RestClient):
+     * FleetClient    -> vehicle lookup, status/odometer updates, artifact cleanup
+     * CustomerClient -> customer lookup (internal endpoint) & inline creation
+     * PaymentClient  -> record advance/return payments, read all payments,
+                         delete payments on rental delete
+   - Responsibilities:
+     * Full rental lifecycle: create -> active -> complete OR cancel OR delete
+     * Dynamic multi-filter search using JPA Specification (RentalSpecification)
+     * Dashboard KPIs: overall stats & single-car drill-down stats
+     * Monthly income & distance chart series (last 6 months)
+     * Comprehensive business reports (car-wise, customer-wise, monthly)
+
+E. payment-service (Port 8084 | Database: payment_db)
+   - Tables: payments (stores denormalized snapshot fields: vehicle_id,
+             vehicle_registration, vehicle_name, customer_id, customer_name,
+             customer_phone, rental_total_amount).
+   - Flyway: V1__init_payment_schema.sql.
+   - Responsibilities:
+     * Record multiple installment payments per rental (CASH, UPI, BANK_TRANSFER,
+       OTHER) with reference number & notes
+     * Dynamic multi-filter search using JPA Specification (PaymentSpecification)
+     * Automatic remaining balance calculation using Java BigDecimal
+     * Payment summary (total collected, outstanding, fully paid, partial,
+       unpaid rental counts)
+     * Cascade delete endpoint when a rental is deleted
+
+
+6. ALL CORE FUNCTIONALITIES & BUSINESS RULES
+--------------------------------------------------------------------------------
+1. Dashboard & Analytics
+   - Real-time fleet counters: Total, Available, Rented, Maintenance cars.
+   - Rental counters: Total, Active, Completed, Cancelled.
+   - Financial KPIs: Total rental amount, total payments received, outstanding.
+   - Total kilometres driven across completed rentals.
+   - Last 6 months Income & Distance charts (Recharts).
+   - Single-car drill-down view with active rental, last trip, earnings, km, and
+     recent rental history.
+
+2. Fleet Management (My Cars)
+   - Add, edit, search, filter by status, upload car photo, delete vehicle.
+   - Registration number uniqueness enforced (case-insensitive).
+   - Cannot delete a vehicle while its status is RENTED.
+
+3. Customer Directory
+   - Add, edit, search by name/phone/email, view lifetime spend/balance/trips.
+   - Primary phone uniqueness enforced.
+   - Can delete ANY customer (even with rental history) — cascade deletes their
+     rentals, releases any active car to AVAILABLE, and cleans up linked
+     payments, inspections, and photos.
+
+4. Rental Lifecycle
+   - Create Rental:
+     * Blocks double-booking if car is RENTED, MAINTENANCE, or has an ACTIVE
+       rental.
+     * Supports selecting an existing customer OR creating a new one inline.
+     * Validates expected return datetime is after pickup datetime.
+     * Records pickup odometer, fuel level, agreed rent, discount, notes.
+     * Marks vehicle status as RENTED in fleet-service.
+     * Optional initial/advance payment recorded in payment-service.
+   - Complete Return:
+     * Validates return odometer >= pickup odometer.
+     * Automatically calculates totalKilometers and totalRentalAmount:
+       total = max(0, agreed + additionalCharges - discount).
+     * Updates vehicle current odometer in fleet-service.
+     * Sets vehicle back to AVAILABLE (or MAINTENANCE if flagged).
+     * Optional return settlement payment recorded in payment-service.
+   - Cancel Rental:
+     * Allowed only for non-completed rentals.
+     * Appends cancellation reason and releases vehicle back to AVAILABLE.
+   - Delete Rental:
+     * Deletes any rental record.
+     * If ACTIVE, releases vehicle back to AVAILABLE.
+     * Deletes linked payments, inspections, and photos across services.
+     * Immediately reflected in Dashboard, Payment Ledger, and Reports.
+
+5. Vehicle Inspections & Comparison
+   - Separate PICKUP and RETURN inspections per rental.
+   - Checklist categories: INTERIOR, EXTERIOR, MECHANICAL, ACCESSORIES, OTHER.
+   - Status per item: OK, NOT_OK, NOT_APPLICABLE, plus notes & photo upload.
+   - Add/deactivate custom checklist items.
+   - Side-by-side comparison flags any item where return is NOT_OK and pickup
+     was not NOT_OK as a `newIssue`.
+
+6. Photos & File Storage
+   - Multipart upload (max 20MB file / 25MB request).
+   - Stored in organized subfolders (vehicles, inspections, photo types) with
+     UUID filenames to prevent collisions.
+   - Served under /api/uploads/**.
+
+7. Payment Ledger
+   - Record installment payments against non-cancelled rentals.
+   - Supports Cash, UPI, Bank Transfer, Other.
+   - Delete individual payments (updates balances and reports immediately).
+
+8. Reports & CSV Export
+   - Filter by vehicle and start/end date range.
+   - Breakdown tabs: Car-wise performance, Monthly statistics, Customer spending.
+   - Frontend one-click CSV export.
+
+
+7. KEY API ENDPOINTS (ALL ROUTED THROUGH api-gateway :8080)
+--------------------------------------------------------------------------------
+Vehicles (fleet-service):
+  GET    /api/vehicles?search=&status=
+  GET    /api/vehicles/{id}
+  POST   /api/vehicles
+  PUT    /api/vehicles/{id}
+  PATCH  /api/vehicles/{id}/status?status=
+  PATCH  /api/vehicles/{id}/odometer?odometer=       (internal)
+  POST   /api/vehicles/upload-image
+  DELETE /api/vehicles/{id}
+
+Inspections & Photos (fleet-service):
+  GET    /api/inspections/checklist-items
+  POST   /api/inspections/checklist-items
+  DELETE /api/inspections/checklist-items/{id}
+  POST   /api/inspections
+  GET    /api/inspections/{id}
+  GET    /api/inspections/rental/{rentalId}
+  GET    /api/inspections/rental/{rentalId}/count    (internal)
+  DELETE /api/inspections/rental/{rentalId}          (internal)
+  GET    /api/inspections/vehicle/{vehicleId}
+  GET    /api/inspections/compare/{rentalId}
+  POST   /api/inspections/upload-photo
+  POST   /api/photos
+  GET    /api/photos/rental/{rentalId}
+  GET    /api/photos/vehicle/{vehicleId}
+  DELETE /api/photos/{id}
+  DELETE /api/photos/rental/{rentalId}               (internal)
+
+Customers (customer-service):
+  GET    /api/customers?search=
+  GET    /api/customers/{id}
+  GET    /api/customers/internal/{id}                (internal, no callback)
+  POST   /api/customers
+  PUT    /api/customers/{id}
+  DELETE /api/customers/{id}
+
+Rentals, Dashboard & Reports (rental-service):
+  GET    /api/rentals?search=&vehicleId=&customerId=&status=&startDate=&endDate=&page=&size=
+  GET    /api/rentals/{id}
+  POST   /api/rentals
+  POST   /api/rentals/{id}/complete
+  POST   /api/rentals/{id}/cancel?reason=
+  DELETE /api/rentals/{id}
+  GET    /api/rentals/vehicle/{vehicleId}
+  GET    /api/rentals/customer/{customerId}
+  GET    /api/rentals/internal/customer-stats/{id}   (internal)
+  GET    /api/rentals/internal/all-summary           (internal)
+  DELETE /api/rentals/internal/by-customer/{id}      (internal)
+  GET    /api/dashboard/overall
+  GET    /api/dashboard/car/{vehicleId}
+  GET    /api/reports?startDate=&endDate=&vehicleId=
+
+Payments (payment-service):
+  GET    /api/payments?search=&rentalId=&vehicleId=&method=&startDate=&endDate=&page=&size=
+  GET    /api/payments/rental/{rentalId}
+  GET    /api/payments/summary
+  POST   /api/payments
+  DELETE /api/payments/{id}
+  GET    /api/payments/internal/all                  (internal)
+  POST   /api/payments/internal/record               (internal)
+  DELETE /api/payments/internal/by-rental/{rentalId} (internal)
+
+
+8. REAL BUGS & ENGINEERING CHALLENGES SOLVED (GREAT FOR INTERVIEWS!)
+--------------------------------------------------------------------------------
+1. PostgreSQL `lower(bytea)` & `could not determine data type of parameter $7`
+   - Problem: Optional null parameters in JPQL `CONCAT` / `LOWER` queries
+     failed on PostgreSQL (Hibernate 6 sends untyped nulls).
+   - Solution: Replaced static `@Query` methods with dynamic JPA Criteria API
+     `Specification` classes (RentalSpecification, PaymentSpecification) that
+     only attach predicates when parameters are actually provided.
+
+2. Circular Synchronous Call Between Microservices
+   - Problem: During `POST /api/rentals`, rental-service called
+     customer-service `GET /api/customers/{id}`, which called BACK into
+     rental-service `/api/rentals/internal/customer-stats/{id}` — causing
+     deadlocks/timeouts while holding a transaction.
+   - Solution: Added a dedicated internal endpoint
+     `GET /api/customers/internal/{id}` that returns customer data directly
+     without calling back to rental-service, and eliminated redundant
+     post-save round-trips inside `createRental()`.
+
+3. Spring Cloud Gateway Localhost Keep-Alive Hang
+   - Problem: Reactor Netty's default HTTP connection pool hung on sequential
+     requests to localhost Tomcat services on Windows.
+   - Solution: Configured `spring.cloud.gateway.httpclient.pool.type: disabled`.
+
+4. Financial Accuracy
+   - Used `java.math.BigDecimal` everywhere (NUMERIC(12,2) in PostgreSQL) instead
+     of `double`/`float` to eliminate floating-point rounding bugs.
+
+5. Cross-Service Data Consistency Without Shared DB Foreign Keys
+   - Enforced database-per-service strictly. Stored logical IDs (`vehicle_id`,
+     `customer_id`, `rental_id`) plus denormalized snapshot fields so reads,
+     search, and reports are fast and decoupled.
+
+
+9. FRONTEND STRUCTURE (frontend/)
+--------------------------------------------------------------------------------
+- `src/api/client.js`: Centralized Axios client (`baseURL: VITE_API_URL || '/api'`)
+  with response unwrapping and consistent error extraction.
+- `vite.config.js`: Proxies `/api` to `http://localhost:8080` (api-gateway).
+- Pages: DashboardPage, CarsPage, CarDetailPage, CustomersPage, RentalsPage,
+  RentalDetailPage, InspectionsPage, PaymentsPage, ReportsPage, SettingsPage.
+- Reusable Modals: AddCarModal, AddCustomerModal, CreateRentalModal,
+  CompleteRentalModal, InspectionFormModal, InspectionCompareModal,
+  RecordPaymentModal.
+
+
+10. DEPLOYMENT & DOCKER SETUP
+--------------------------------------------------------------------------------
+- `docker/init-databases.sql`: Creates `fleet_db`, `customer_db`, `rental_db`,
+  and `payment_db` automatically on first Postgres startup.
+- `docker/docker-compose.yml`: Orchestrates PostgreSQL + all 5 microservices +
+  Nginx frontend on a single Docker bridge network.
+- `docker/nginx.conf`: Serves the React production build, enables gzip, serves
+  `/uploads/` with 30-day cache headers, and proxies `/api/` to
+  `http://api-gateway:8080/api/`.
+- Run everything in one command:
+    cd docker && docker compose up -d --build
+
+
+11. PLANNED NEXT ENHANCEMENTS
+--------------------------------------------------------------------------------
+1. Simple Payment Gateway Integration (in payment-service):
+   - Add checkout order creation, payment verification, and webhook handler
+     (e.g., Razorpay/Stripe test mode or a mock gateway).
+2. Apache Kafka (Event-Driven Architecture):
+   - Publish domain events: `rental.created`, `rental.completed`,
+     `rental.cancelled`, `rental.deleted`, `payment.recorded`,
+     `vehicle.status.updated`.
+   - Replaces synchronous RestClient calls for side-effects (updating vehicle
+     status, syncing snapshot fields, recording payments, triggering cascade
+     cleanup) — eliminating partial-failure risks like orphan payments.
+
+
+12. LIKELY INTERVIEW QUESTIONS & CONCISE ANSWERS
+--------------------------------------------------------------------------------
+Q1: Why did you convert from a monolith to microservices?
+A: The monolith was already organized cleanly by domain, which made it a great
+   modular candidate to split. Separating Fleet, Customer, Rental, and Payment
+   services gives independent databases, independent deployment, and a clean
+   isolation boundary for upcoming payment gateway and Kafka work.
+
+Q2: Why database-per-service instead of one shared database?
+A: Shared databases tightly couple services via foreign keys and schema changes.
+   Database-per-service ensures each service owns its schema and Flyway
+   migrations independently.
+
+Q3: How do you handle queries that need data from multiple services (like
+    reports or payment search)?
+A: I store lightweight denormalized snapshot fields (e.g. vehicleRegistration,
+   customerName) in rental_db and payment_db for fast local search and
+   reporting, and aggregate live payment/rental totals via RestClient.
+
+Q4: What is the biggest drawback of your current synchronous RestClient setup?
+A: Temporal coupling and partial failures — if `createRental` updates the
+   vehicle status in fleet-service and records a payment in payment-service,
+   then rolls back locally, there is no distributed transaction (2PC). That is
+   exactly why the next step is Kafka + event-driven/Saga patterns.
+
+Q5: Why use JPA Specification instead of JPQL @Query?
+A: Dynamic filters with optional null parameters caused PostgreSQL parameter
+   typing errors (`could not determine data type of parameter`). Specifications
+   build only the predicates that are non-null, making queries safe and clean.
+
+Q6: How do you ensure money calculations are exact?
+A: Every monetary field uses `BigDecimal` in Java and `NUMERIC(12,2)` in
+   PostgreSQL — never `float` or `double`.
+
+Q7: How does the frontend talk to 4 different backend services?
+A: It doesn't — it only talks to one endpoint (`/api/**` on port 8080), which
+   is `api-gateway` (Spring Cloud Gateway). The gateway routes each path prefix
+   to the right microservice transparently.
+
+Q8: How do you prevent double-booking a car?
+A: On `createRental`, rental-service checks the vehicle status from
+   fleet-service (rejects `RENTED` or `MAINTENANCE`) AND verifies locally that
+   no `ACTIVE` rental exists for that `vehicleId`.
+
+Q9: What happens when you delete a customer who has active rentals?
+A: customer-service calls `DELETE /api/rentals/internal/by-customer/{id}` on
+   rental-service. rental-service releases any active vehicle back to
+   `AVAILABLE`, deletes linked payments in payment-service, deletes linked
+   inspections/photos in fleet-service, and deletes the rentals before
+   customer-service deletes the customer.
+
+Q10: Why didn't you add Eureka or Spring Cloud Config Server?
+A: For a 4-service project running via Docker Compose, DNS service names and
+   environment variables (`FLEET_SERVICE_URL`, etc.) give service discovery and
+   configuration without extra infrastructure overhead.
+
+Q11: How are database schema changes managed?
+A: Each microservice runs its own versioned Flyway migrations automatically on
+   startup (`V1__init_*_schema.sql`, plus `V2__seed_default_checklist.sql` in
+   fleet-service).
+
+Q12: How did you handle file uploads in microservices?
+A: File storage lives inside `fleet-service` (vehicles, inspections, photos).
+   Files are saved with UUID names under `/app/uploads` (shared Docker volume
+   with Nginx in production) and served via `/api/uploads/**`.
+================================================================================

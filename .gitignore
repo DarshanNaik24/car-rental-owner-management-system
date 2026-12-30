@@ -5,6 +5,8 @@ Thumbs.db
 # Backend Build & IDE
 backend/target/
 backend/.mvn/wrapper/maven-wrapper.jar
+services/*/target/
+services/*/uploads/
 .idea/
 *.iml
 .vscode/
@@ -24,3 +26,5 @@ backend/uploads/
 .env
 .env.local
 
+.neon
+node_modules/

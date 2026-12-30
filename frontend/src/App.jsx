@@ -1,7 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { ToastProvider } from './components/Toast';
 import { Sidebar } from './components/Sidebar';
 import { Header } from './components/Header';
+import { LoginPage } from './pages/LoginPage';
+import { authApi } from './api/client';
 import { DashboardPage } from './pages/DashboardPage';
 import { CarsPage } from './pages/CarsPage';
 import { CarDetailPage } from './pages/CarDetailPage';
@@ -15,7 +17,7 @@ import { SettingsPage } from './pages/SettingsPage';
 import { CreateRentalModal } from './components/CreateRentalModal';
 import { AddCarModal } from './components/AddCarModal';
 
-function MainApp() {
+function MainApp({ onLogout, authEnabled }) {
   const [currentTab, setCurrentTab] = useState('dashboard');
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -82,6 +84,8 @@ function MainApp() {
         setCurrentTab={handleTabChange}
         mobileOpen={mobileOpen}
         setMobileOpen={setMobileOpen}
+        onLogout={onLogout}
+        authEnabled={authEnabled}
       />
 
       {/* Main Content Area */}
@@ -180,9 +184,61 @@ function MainApp() {
 }
 
 export function App() {
+  const [authChecked, setAuthChecked] = useState(false);
+  const [authenticated, setAuthenticated] = useState(false);
+  const [authEnabled, setAuthEnabled] = useState(true);
+
+  const checkSession = useCallback(async () => {
+    try {
+      const res = await authApi.me();
+      const data = res?.data;
+      setAuthEnabled(data?.authEnabled !== false);
+      setAuthenticated(Boolean(data?.authenticated));
+    } catch {
+      sessionStorage.removeItem('autoowner_token');
+      setAuthenticated(false);
+    } finally {
+      setAuthChecked(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    checkSession();
+    const handleUnauthorized = () => setAuthenticated(false);
+    window.addEventListener('autoowner:unauthorized', handleUnauthorized);
+    return () => window.removeEventListener('autoowner:unauthorized', handleUnauthorized);
+  }, [checkSession]);
+
+  const handleLogout = async () => {
+    try {
+      await authApi.logout();
+    } catch {
+      // Ignore logout network error
+    }
+    sessionStorage.removeItem('autoowner_token');
+    setAuthenticated(false);
+  };
+
+  if (!authChecked) {
+    return (
+      <div className="min-h-screen bg-slate-900 flex items-center justify-center text-slate-300 text-sm font-semibold">
+        Loading AutoOwner...
+      </div>
+    );
+  }
+
   return (
     <ToastProvider>
-      <MainApp />
+      {authenticated ? (
+        <MainApp onLogout={handleLogout} authEnabled={authEnabled} />
+      ) : (
+        <LoginPage
+          onLoginSuccess={(_username, isEnabled) => {
+            setAuthEnabled(isEnabled);
+            setAuthenticated(true);
+          }}
+        />
+      )}
     </ToastProvider>
   );
 }
