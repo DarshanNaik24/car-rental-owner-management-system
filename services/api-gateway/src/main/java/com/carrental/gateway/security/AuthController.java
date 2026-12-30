@@ -67,6 +67,16 @@ public class AuthController {
                 username.getBytes(StandardCharsets.UTF_8));
         boolean passMatches = !password.isEmpty() && passwordEncoder.matches(password, ownerPasswordHash);
 
+        System.out.println("========== LOGIN DEBUG ==========");
+        System.out.println("Configured username length: " + ownerUsername.length());
+        System.out.println("Received username length: " + username.length());
+        System.out.println("Username matches: " + userMatches);
+        System.out.println("Password received: " + !password.isEmpty());
+        System.out.println("Password hash length: " + ownerPasswordHash.length());
+        System.out.println("Password matches: " + passMatches);
+        System.out.println("=================================");
+
+
         if (!userMatches || !passMatches) {
             return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(Map.of(
                     "success", false,
