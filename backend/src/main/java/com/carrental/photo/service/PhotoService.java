@@ -14,6 +14,8 @@ import com.carrental.vehicle.entity.Vehicle;
 import com.carrental.vehicle.repository.VehicleRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
@@ -100,7 +102,23 @@ public class PhotoService {
     public void deletePhoto(Long id) {
         RentalPhoto photo = rentalPhotoRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Photo not found with id: " + id));
+        String photoUrl = photo.getPhotoUrl();
         rentalPhotoRepository.delete(photo);
+        deleteFileAfterCommit(photoUrl);
+    }
+
+    private void deleteFileAfterCommit(String fileUrl) {
+        if (fileUrl == null) return;
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    fileStorageService.deleteFile(fileUrl);
+                }
+            });
+        } else {
+            fileStorageService.deleteFile(fileUrl);
+        }
     }
 }
 

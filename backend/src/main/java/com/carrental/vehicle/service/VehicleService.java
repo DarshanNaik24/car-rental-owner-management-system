@@ -2,6 +2,7 @@ package com.carrental.vehicle.service;
 
 import com.carrental.common.exception.BusinessException;
 import com.carrental.common.exception.ResourceNotFoundException;
+import com.carrental.common.service.FileStorageService;
 import com.carrental.vehicle.dto.VehicleRequest;
 import com.carrental.vehicle.dto.VehicleResponse;
 import com.carrental.vehicle.entity.Vehicle;
@@ -9,6 +10,8 @@ import com.carrental.vehicle.entity.VehicleStatus;
 import com.carrental.vehicle.repository.VehicleRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 import java.util.stream.Collectors;
@@ -18,9 +21,11 @@ import java.util.stream.Collectors;
 public class VehicleService {
 
     private final VehicleRepository vehicleRepository;
+    private final FileStorageService fileStorageService;
 
-    public VehicleService(VehicleRepository vehicleRepository) {
+    public VehicleService(VehicleRepository vehicleRepository, FileStorageService fileStorageService) {
         this.vehicleRepository = vehicleRepository;
+        this.fileStorageService = fileStorageService;
     }
 
     @Transactional(readOnly = true)
@@ -67,10 +72,14 @@ public class VehicleService {
             throw new BusinessException("Another car already has registration number " + reg);
         }
 
+        String oldImageUrl = vehicle.getImageUrl();
         copyProperties(request, vehicle);
         vehicle.setRegistrationNumber(reg);
 
         Vehicle updated = vehicleRepository.save(vehicle);
+        if (oldImageUrl != null && !oldImageUrl.equals(updated.getImageUrl())) {
+            deleteFileAfterCommit(oldImageUrl);
+        }
         return VehicleResponse.fromEntity(updated);
     }
 
@@ -94,7 +103,24 @@ public class VehicleService {
         if (vehicle.getStatus() == VehicleStatus.RENTED) {
             throw new BusinessException("Cannot delete vehicle while it is currently rented.");
         }
+        String oldImageUrl = vehicle.getImageUrl();
         vehicleRepository.delete(vehicle);
+        if (oldImageUrl != null) {
+            deleteFileAfterCommit(oldImageUrl);
+        }
+    }
+
+    private void deleteFileAfterCommit(String fileUrl) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    fileStorageService.deleteFile(fileUrl);
+                }
+            });
+        } else {
+            fileStorageService.deleteFile(fileUrl);
+        }
     }
 
     private void copyProperties(VehicleRequest src, Vehicle target) {

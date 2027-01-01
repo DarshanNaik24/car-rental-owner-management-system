@@ -4,9 +4,12 @@ import com.carrental.common.response.ApiResponse;
 import com.carrental.dto.PaymentDto;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+
+import java.net.http.HttpClient;
+import java.time.Duration;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -21,9 +24,9 @@ public class PaymentClient {
 
     public PaymentClient(@Value("${services.payment.url:http://localhost:8084}") String paymentServiceUrl,
                          @Value("${app.security.internal-token:}") String internalToken) {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(15000);
-        factory.setReadTimeout(65000);
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build());
+        factory.setReadTimeout(Duration.ofSeconds(65));
         RestClient.Builder builder = RestClient.builder().baseUrl(paymentServiceUrl).requestFactory(factory);
         if (internalToken != null && !internalToken.isBlank()) {
             builder.defaultHeader("X-Internal-Token", internalToken);

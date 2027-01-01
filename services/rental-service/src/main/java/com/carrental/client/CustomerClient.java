@@ -6,9 +6,12 @@ import com.carrental.dto.CustomerDto;
 import com.carrental.dto.CustomerRequestDto;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+
+import java.net.http.HttpClient;
+import java.time.Duration;
 
 @Component
 public class CustomerClient {
@@ -17,9 +20,9 @@ public class CustomerClient {
 
     public CustomerClient(@Value("${services.customer.url:http://localhost:8082}") String customerServiceUrl,
                           @Value("${app.security.internal-token:}") String internalToken) {
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(15000);
-        factory.setReadTimeout(65000);
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build());
+        factory.setReadTimeout(Duration.ofSeconds(65));
         RestClient.Builder builder = RestClient.builder().baseUrl(customerServiceUrl).requestFactory(factory);
         if (internalToken != null && !internalToken.isBlank()) {
             builder.defaultHeader("X-Internal-Token", internalToken);

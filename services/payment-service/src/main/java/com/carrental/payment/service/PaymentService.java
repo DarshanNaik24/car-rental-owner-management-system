@@ -12,10 +12,13 @@ import com.carrental.payment.specification.PaymentSpecification;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
+
+import java.net.http.HttpClient;
+import java.time.Duration;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -33,9 +36,9 @@ public class PaymentService {
                           @Value("${services.rental.url:http://localhost:8083}") String rentalServiceUrl,
                           @Value("${app.security.internal-token:}") String internalToken) {
         this.paymentRepository = paymentRepository;
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(15000);
-        factory.setReadTimeout(65000);
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build());
+        factory.setReadTimeout(Duration.ofSeconds(65));
         RestClient.Builder builder = RestClient.builder().baseUrl(rentalServiceUrl).requestFactory(factory);
         if (internalToken != null && !internalToken.isBlank()) {
             builder.defaultHeader("X-Internal-Token", internalToken);

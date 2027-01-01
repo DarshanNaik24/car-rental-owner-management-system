@@ -10,10 +10,13 @@ import com.carrental.inspection.repository.InspectionResultRepository;
 import com.carrental.vehicle.entity.Vehicle;
 import com.carrental.vehicle.repository.VehicleRepository;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.http.client.SimpleClientHttpRequestFactory;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.client.RestClient;
+
+import java.net.http.HttpClient;
+import java.time.Duration;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -39,9 +42,9 @@ public class InspectionService {
         this.inspectionResultRepository = inspectionResultRepository;
         this.checklistItemRepository = checklistItemRepository;
         this.vehicleRepository = vehicleRepository;
-        SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(15000);
-        factory.setReadTimeout(65000);
+        JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
+                HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(15)).build());
+        factory.setReadTimeout(Duration.ofSeconds(65));
         RestClient.Builder builder = RestClient.builder().baseUrl(rentalServiceUrl).requestFactory(factory);
         if (internalToken != null && !internalToken.isBlank()) {
             builder.defaultHeader("X-Internal-Token", internalToken);
