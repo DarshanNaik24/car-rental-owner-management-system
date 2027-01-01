@@ -14,9 +14,8 @@ public class ChecklistItem {
     @Column(name = "item_name", nullable = false, length = 150)
     private String itemName;
 
-    @Enumerated(EnumType.STRING)
     @Column(name = "category", nullable = false, length = 50)
-    private ChecklistCategory category = ChecklistCategory.OTHER;
+    private String category = "OTHER";
 
     @Column(name = "is_default", nullable = false)
     private Boolean isDefault = true;
@@ -32,7 +31,7 @@ public class ChecklistItem {
         this.createdAt = LocalDateTime.now();
         if (this.isDefault == null) this.isDefault = true;
         if (this.isActive == null) this.isActive = true;
-        if (this.category == null) this.category = ChecklistCategory.OTHER;
+        if (this.category == null || this.category.isBlank()) this.category = "OTHER";
     }
 
     public ChecklistItem() {
@@ -54,11 +53,11 @@ public class ChecklistItem {
         this.itemName = itemName;
     }
 
-    public ChecklistCategory getCategory() {
+    public String getCategory() {
         return category;
     }
 
-    public void setCategory(ChecklistCategory category) {
+    public void setCategory(String category) {
         this.category = category;
     }
 

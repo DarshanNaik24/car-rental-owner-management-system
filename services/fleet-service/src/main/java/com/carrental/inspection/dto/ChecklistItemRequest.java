@@ -1,7 +1,5 @@
 package com.carrental.inspection.dto;
 
-import com.carrental.inspection.entity.ChecklistCategory;
-import com.carrental.inspection.entity.ChecklistItem;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 
@@ -11,7 +9,8 @@ public class ChecklistItemRequest {
     @Size(max = 150, message = "Item name must not exceed 150 characters")
     private String itemName;
 
-    private ChecklistCategory category = ChecklistCategory.OTHER;
+    @Size(max = 50, message = "Category must not exceed 50 characters")
+    private String category = "OTHER";
 
     public ChecklistItemRequest() {
     }
@@ -24,12 +23,11 @@ public class ChecklistItemRequest {
         this.itemName = itemName;
     }
 
-    public ChecklistCategory getCategory() {
+    public String getCategory() {
         return category;
     }
 
-    public void setCategory(ChecklistCategory category) {
+    public void setCategory(String category) {
         this.category = category;
     }
 }
-

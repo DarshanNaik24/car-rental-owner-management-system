@@ -15,7 +15,7 @@ public class Inspection {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "rental_id", nullable = false)
+    @Column(name = "rental_id")
     private Long rentalId;
 
     @ManyToOne(fetch = FetchType.LAZY, optional = false)

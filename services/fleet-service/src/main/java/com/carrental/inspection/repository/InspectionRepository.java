@@ -17,6 +17,8 @@ public interface InspectionRepository extends JpaRepository<Inspection, Long> {
 
     Optional<Inspection> findByRentalIdAndType(Long rentalId, InspectionType type);
 
+    Optional<Inspection> findByVehicleIdAndRentalIdIsNullAndType(Long vehicleId, InspectionType type);
+
     boolean existsByRentalIdAndType(Long rentalId, InspectionType type);
 
     long countByRentalId(Long rentalId);

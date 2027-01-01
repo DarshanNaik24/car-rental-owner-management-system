@@ -4,7 +4,7 @@ import { inspectionApi } from '../api/client';
 import { useToast } from './Toast';
 import { CheckCircle2, XCircle, MinusCircle, Camera, Upload } from 'lucide-react';
 
-export const InspectionFormModal = ({ isOpen, onClose, onSuccess, rental, type = 'PICKUP' }) => {
+export const InspectionFormModal = ({ isOpen, onClose, onSuccess, rental, vehicle, type = 'PICKUP' }) => {
   const { success, error } = useToast();
   const [loading, setLoading] = useState(false);
   const [checklistItems, setChecklistItems] = useState([]);
@@ -23,7 +23,7 @@ export const InspectionFormModal = ({ isOpen, onClose, onSuccess, rental, type =
     if (isOpen) {
       loadChecklist();
     }
-  }, [isOpen, rental, type]);
+  }, [isOpen, rental, vehicle, type]);
 
   const loadChecklist = async () => {
     try {
@@ -31,7 +31,34 @@ export const InspectionFormModal = ({ isOpen, onClose, onSuccess, rental, type =
       const items = res.data || [];
       setChecklistItems(items);
 
-      // Check if this inspection already exists for this rental to prepopulate
+      const targetVehicleId = vehicle?.id || rental?.vehicle?.id;
+
+      // 1. If INITIAL mode, load existing INITIAL inspection for this vehicle
+      if (type === 'INITIAL' && targetVehicleId) {
+        try {
+          const initRes = await inspectionApi.getInitialByVehicle(targetVehicleId);
+          const existing = initRes.data;
+          if (existing) {
+            setInspectorNotes(existing.inspectorNotes || '');
+            if (existing.inspectionDatetime) {
+              setInspectionDatetime(existing.inspectionDatetime.substring(0, 16));
+            }
+            const initialMap = {};
+            items.forEach((item) => {
+              const match = existing.results?.find((r) => r.checklistItemId === item.id);
+              initialMap[item.id] = match
+                ? { status: match.status, notes: match.notes || '', photoUrl: match.photoUrl || '' }
+                : { status: 'OK', notes: '', photoUrl: '' };
+            });
+            setResults(initialMap);
+            return;
+          }
+        } catch {
+          // No existing initial inspection
+        }
+      }
+
+      // 2. If PICKUP/RETURN mode, check if this rental already has this inspection type
       if (rental) {
         try {
           const inspRes = await inspectionApi.getByRental(rental.id);
@@ -42,18 +69,39 @@ export const InspectionFormModal = ({ isOpen, onClose, onSuccess, rental, type =
               setInspectionDatetime(existing.inspectionDatetime.substring(0, 16));
             }
             const initialMap = {};
-            existing.results?.forEach((r) => {
-              initialMap[r.checklistItemId] = {
-                status: r.status,
-                notes: r.notes || '',
-                photoUrl: r.photoUrl || '',
-              };
+            items.forEach((item) => {
+              const match = existing.results?.find((r) => r.checklistItemId === item.id);
+              initialMap[item.id] = match
+                ? { status: match.status, notes: match.notes || '', photoUrl: match.photoUrl || '' }
+                : { status: 'OK', notes: '', photoUrl: '' };
             });
             setResults(initialMap);
             return;
           }
         } catch {
           // No existing inspection
+        }
+
+        // 3. For PICKUP, pre-populate from the vehicle's INITIAL inspection if available
+        if (type === 'PICKUP' && targetVehicleId) {
+          try {
+            const initRes = await inspectionApi.getInitialByVehicle(targetVehicleId);
+            const baseline = initRes.data;
+            if (baseline) {
+              setInspectorNotes(baseline.inspectorNotes || '');
+              const initialMap = {};
+              items.forEach((item) => {
+                const match = baseline.results?.find((r) => r.checklistItemId === item.id);
+                initialMap[item.id] = match
+                  ? { status: match.status, notes: match.notes || '', photoUrl: match.photoUrl || '' }
+                  : { status: 'OK', notes: '', photoUrl: '' };
+              });
+              setResults(initialMap);
+              return;
+            }
+          } catch {
+            // No baseline initial inspection
+          }
         }
       }
 
@@ -107,26 +155,42 @@ export const InspectionFormModal = ({ isOpen, onClose, onSuccess, rental, type =
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!rental) return;
+    const targetVehicleId = vehicle?.id || rental?.vehicle?.id;
+    if (type !== 'INITIAL' && !rental) return;
+    if (type === 'INITIAL' && !targetVehicleId) return;
 
     try {
       setLoading(true);
-      const formattedResults = Object.entries(results).map(([itemId, val]) => ({
-        checklistItemId: Number(itemId),
-        status: val.status || 'OK',
-        notes: val.notes || '',
-        photoUrl: val.photoUrl || null,
-      }));
-
-      await inspectionApi.save({
-        rentalId: rental.id,
-        type: type,
-        inspectionDatetime: inspectionDatetime,
-        inspectorNotes: inspectorNotes,
-        results: formattedResults,
+      const formattedResults = checklistItems.map((item) => {
+        const val = results[item.id] || {};
+        return {
+          checklistItemId: Number(item.id),
+          status: val.status || 'OK',
+          notes: val.notes || '',
+          photoUrl: val.photoUrl || null,
+        };
       });
 
-      success(`${type === 'PICKUP' ? 'Pickup' : 'Return'} inspection recorded successfully!`);
+      if (type === 'INITIAL') {
+        await inspectionApi.saveInitial({
+          vehicleId: targetVehicleId,
+          type: 'INITIAL',
+          inspectionDatetime,
+          inspectorNotes,
+          results: formattedResults,
+        });
+        success('Default initial inspection & photos saved!');
+      } else {
+        await inspectionApi.save({
+          rentalId: rental.id,
+          vehicleId: targetVehicleId,
+          type: type,
+          inspectionDatetime: inspectionDatetime,
+          inspectorNotes: inspectorNotes,
+          results: formattedResults,
+        });
+        success(`${type === 'PICKUP' ? 'Pickup' : 'Return'} inspection recorded successfully!`);
+      }
       onSuccess?.();
       onClose();
     } catch (err) {
@@ -136,21 +200,34 @@ export const InspectionFormModal = ({ isOpen, onClose, onSuccess, rental, type =
     }
   };
 
-  // Group checklist items by category
-  const categories = ['INTERIOR', 'EXTERIOR', 'MECHANICAL', 'ACCESSORIES', 'OTHER'];
+  // Group checklist items dynamically by category (standard + custom)
+  const defaultOrder = ['INTERIOR', 'EXTERIOR', 'MECHANICAL', 'ACCESSORIES'];
+  const customCategories = Array.from(new Set(checklistItems.map((i) => i.category)))
+    .filter((c) => !defaultOrder.includes(c));
+  const categories = [...defaultOrder, ...customCategories];
   const groupedItems = categories.map((cat) => ({
     category: cat,
     items: checklistItems.filter((i) => i.category === cat),
   })).filter((g) => g.items.length > 0);
 
-  if (!rental) return null;
+  if (type !== 'INITIAL' && !rental) return null;
+  if (type === 'INITIAL' && !vehicle) return null;
+
+  const modalTitle =
+    type === 'INITIAL'
+      ? 'Default / Initial Car Inspection & Photos'
+      : `${type === 'PICKUP' ? 'Pickup' : 'Return'} Vehicle Inspection`;
+  const modalSubtitle =
+    type === 'INITIAL'
+      ? `${vehicle.name} (${vehicle.registrationNumber}) • Baseline condition & photos used for pickup comparison`
+      : `Rental #${rental.id} • ${rental.vehicle?.name} (${rental.vehicle?.registrationNumber})`;
 
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title={`${type === 'PICKUP' ? 'Pickup' : 'Return'} Vehicle Inspection`}
-      subtitle={`Rental #${rental.id} • ${rental.vehicle?.name} (${rental.vehicle?.registrationNumber})`}
+      title={modalTitle}
+      subtitle={modalSubtitle}
       maxWidth="max-w-3xl"
     >
       <form onSubmit={handleSubmit} className="space-y-6">

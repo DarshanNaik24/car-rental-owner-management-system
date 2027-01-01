@@ -79,6 +79,8 @@ export const inspectionApi = {
   getById: (id) => api.get(`/inspections/${id}`),
   getByRental: (rentalId) => api.get(`/inspections/rental/${rentalId}`),
   getByVehicle: (vehicleId) => api.get(`/inspections/vehicle/${vehicleId}`),
+  getInitialByVehicle: (vehicleId) => api.get(`/inspections/vehicle/${vehicleId}/initial`),
+  saveInitial: (data) => api.post('/inspections/initial', data),
   compare: (rentalId) => api.get(`/inspections/compare/${rentalId}`),
   uploadPhoto: (formData) => api.post('/inspections/upload-photo', formData, {
     headers: { 'Content-Type': 'multipart/form-data' }

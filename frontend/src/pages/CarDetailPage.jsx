@@ -3,6 +3,7 @@ import { vehicleApi, rentalApi, inspectionApi, photoApi } from '../api/client';
 import { Badge } from '../components/Badge';
 import { LoadingSpinner, EmptyState } from '../components/LoadingSpinner';
 import { AddCarModal } from '../components/AddCarModal';
+import { InspectionFormModal } from '../components/InspectionFormModal';
 import { useToast } from '../components/Toast';
 import { 
   ArrowLeft, 
@@ -29,6 +30,7 @@ export const CarDetailPage = ({ carId, onBack, onSelectRental, onStartRental }) 
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('rentals'); // 'rentals', 'inspections', 'photos'
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [isInitialInspectionOpen, setIsInitialInspectionOpen] = useState(false);
   const [uploadingPhoto, setUploadingPhoto] = useState(false);
 
   useEffect(() => {
@@ -138,6 +140,14 @@ export const CarDetailPage = ({ carId, onBack, onSelectRental, onStartRental }) 
         </button>
 
         <div className="flex items-center gap-2">
+          <button
+            onClick={() => setIsInitialInspectionOpen(true)}
+            className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-sky-700 bg-sky-50 border border-sky-200 rounded-xl hover:bg-sky-100 transition shadow-sm"
+          >
+            <ClipboardCheck className="w-3.5 h-3.5" />
+            <span>Initial Inspection & Photos</span>
+          </button>
+
           <button
             onClick={() => setIsEditModalOpen(true)}
             className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-slate-700 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 transition shadow-sm"
@@ -485,6 +495,17 @@ export const CarDetailPage = ({ carId, onBack, onSelectRental, onStartRental }) 
         onSuccess={loadCarData}
         carToEdit={vehicle}
       />
+
+      {/* Default / Initial Vehicle Inspection & Photos Modal */}
+      {isInitialInspectionOpen && (
+        <InspectionFormModal
+          isOpen={isInitialInspectionOpen}
+          onClose={() => setIsInitialInspectionOpen(false)}
+          onSuccess={loadCarData}
+          vehicle={vehicle}
+          type="INITIAL"
+        />
+      )}
     </div>
   );
 };

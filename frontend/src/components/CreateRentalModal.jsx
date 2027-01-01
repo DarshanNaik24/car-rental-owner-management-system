@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Modal } from './Modal';
+import { InspectionFormModal } from './InspectionFormModal';
 import { rentalApi, vehicleApi, customerApi } from '../api/client';
 import { useToast } from './Toast';
 import { Car, User, Calendar, Gauge, Fuel, IndianRupee, Plus, Check } from 'lucide-react';
@@ -10,6 +11,8 @@ export const CreateRentalModal = ({ isOpen, onClose, onSuccess, initialVehicleId
   const [vehicles, setVehicles] = useState([]);
   const [customers, setCustomers] = useState([]);
   const [isNewCustomer, setIsNewCustomer] = useState(false);
+  const [recordPickupInspection, setRecordPickupInspection] = useState(false);
+  const [createdRentalForInspection, setCreatedRentalForInspection] = useState(null);
 
   // Default dates: now and +24 hours
   const now = new Date();
@@ -134,8 +137,12 @@ export const CreateRentalModal = ({ isOpen, onClose, onSuccess, initialVehicleId
 
       const res = await rentalApi.create(payload);
       success('Rental record created successfully! Vehicle marked as RENTED.');
-      onSuccess?.(res.data);
-      onClose();
+      if (recordPickupInspection && res.data) {
+        setCreatedRentalForInspection(res.data);
+      } else {
+        onSuccess?.(res.data);
+        onClose();
+      }
     } catch (err) {
       error(err.message);
     } finally {
@@ -146,8 +153,9 @@ export const CreateRentalModal = ({ isOpen, onClose, onSuccess, initialVehicleId
   const availableCars = vehicles.filter((v) => v.status === 'AVAILABLE' || v.id === Number(formData.vehicleId));
 
   return (
+    <>
     <Modal
-      isOpen={isOpen}
+      isOpen={isOpen && !createdRentalForInspection}
       onClose={onClose}
       title="Create New Rental"
       subtitle="Issue vehicle, record pickup odometer and fuel, and assign customer"
@@ -406,6 +414,22 @@ export const CreateRentalModal = ({ isOpen, onClose, onSuccess, initialVehicleId
           />
         </div>
 
+        {/* Optional Pickup Inspection prompt */}
+        <label className="flex items-center gap-3 p-3 bg-sky-50/70 rounded-xl border border-sky-200 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={recordPickupInspection}
+            onChange={(e) => setRecordPickupInspection(e.target.checked)}
+            className="w-4 h-4 text-primary-600 rounded focus:ring-primary-500"
+          />
+          <div className="flex-1 text-xs">
+            <span className="font-bold text-sky-900 block">Record / Update Pickup Inspection now (Optional)</span>
+            <span className="text-sky-700">
+              If unchecked, the car's Default / Initial Inspection & Photos will be used automatically for return comparison.
+            </span>
+          </div>
+        </label>
+
         <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
           <button
             type="button"
@@ -424,6 +448,27 @@ export const CreateRentalModal = ({ isOpen, onClose, onSuccess, initialVehicleId
         </div>
       </form>
     </Modal>
+
+    {createdRentalForInspection && (
+      <InspectionFormModal
+        isOpen={Boolean(createdRentalForInspection)}
+        onClose={() => {
+          const r = createdRentalForInspection;
+          setCreatedRentalForInspection(null);
+          onSuccess?.(r);
+          onClose();
+        }}
+        onSuccess={() => {
+          const r = createdRentalForInspection;
+          setCreatedRentalForInspection(null);
+          onSuccess?.(r);
+          onClose();
+        }}
+        rental={createdRentalForInspection}
+        type="PICKUP"
+      />
+    )}
+    </>
   );
 };
 

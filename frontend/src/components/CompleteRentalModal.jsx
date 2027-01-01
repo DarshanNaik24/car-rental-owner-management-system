@@ -1,12 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { Modal } from './Modal';
-import { rentalApi } from '../api/client';
+import { rentalApi, inspectionApi } from '../api/client';
 import { useToast } from './Toast';
-import { Gauge, Fuel, IndianRupee, AlertCircle, Wrench, CheckCircle2 } from 'lucide-react';
+import { Gauge, Fuel, IndianRupee, AlertCircle, Wrench, CheckCircle2, ClipboardCheck, Camera, Upload } from 'lucide-react';
 
 export const CompleteRentalModal = ({ isOpen, onClose, onSuccess, rental }) => {
   const { success, error } = useToast();
   const [loading, setLoading] = useState(false);
+  const [checklistItems, setChecklistItems] = useState([]);
+  const [inspectionResults, setInspectionResults] = useState({});
+  const [uploadingItemId, setUploadingItemId] = useState(null);
 
   const formatDatetime = (date) => {
     const pad = (n) => String(n).padStart(2, '0');
@@ -44,8 +47,61 @@ export const CompleteRentalModal = ({ isOpen, onClose, onSuccess, rental }) => {
         paymentMethod: 'UPI',
         paymentReference: '',
       });
+      loadReturnChecklist(rental.id);
     }
   }, [rental, isOpen]);
+
+  const loadReturnChecklist = async (rentalId) => {
+    try {
+      const res = await inspectionApi.getChecklistItems();
+      const items = res.data || [];
+      setChecklistItems(items);
+
+      let existingMap = {};
+      try {
+        const inspRes = await inspectionApi.getByRental(rentalId);
+        const existingReturn = (inspRes.data || []).find((i) => i.type === 'RETURN');
+        if (existingReturn?.results) {
+          existingReturn.results.forEach((r) => {
+            existingMap[r.checklistItemId] = {
+              status: r.status,
+              notes: r.notes || '',
+              photoUrl: r.photoUrl || '',
+            };
+          });
+        }
+      } catch {
+        // No existing return inspection
+      }
+
+      const map = {};
+      items.forEach((item) => {
+        map[item.id] = existingMap[item.id] || { status: 'OK', notes: '', photoUrl: '' };
+      });
+      setInspectionResults(map);
+    } catch {
+      error('Failed to load return inspection checklist');
+    }
+  };
+
+  const handleInspectionPhotoUpload = async (itemId, file) => {
+    if (!file) return;
+    try {
+      setUploadingItemId(itemId);
+      const data = new FormData();
+      data.append('file', file);
+      const res = await inspectionApi.uploadPhoto(data);
+      setInspectionResults((prev) => ({
+        ...prev,
+        [itemId]: { ...prev[itemId], photoUrl: res.data },
+      }));
+      success('Inspection photo uploaded');
+    } catch (err) {
+      error(err.message || 'Failed to upload photo');
+    } finally {
+      setUploadingItemId(null);
+    }
+  };
 
   const handleChange = (e) => {
     const { name, value, type, checked } = e.target;
@@ -80,8 +136,34 @@ export const CompleteRentalModal = ({ isOpen, onClose, onSuccess, rental }) => {
       return;
     }
 
+    if (checklistItems.length > 0) {
+      const missingStatus = checklistItems.some((item) => !inspectionResults[item.id]?.status);
+      if (missingStatus) {
+        error('Please complete the mandatory return inspection checklist.');
+        return;
+      }
+    }
+
     try {
       setLoading(true);
+
+      // Save mandatory Return Inspection checklist (photos optional)
+      if (checklistItems.length > 0) {
+        await inspectionApi.save({
+          rentalId: rental.id,
+          vehicleId: rental.vehicle?.id,
+          type: 'RETURN',
+          inspectionDatetime: formData.actualReturnDatetime,
+          inspectorNotes: formData.returnNotes || formData.damageNotes || '',
+          results: checklistItems.map((item) => ({
+            checklistItemId: Number(item.id),
+            status: inspectionResults[item.id]?.status || 'OK',
+            notes: inspectionResults[item.id]?.notes || '',
+            photoUrl: inspectionResults[item.id]?.photoUrl || null,
+          })),
+        });
+      }
+
       const payload = {
         actualReturnDatetime: formData.actualReturnDatetime,
         returnOdometer: returnOdo,
@@ -294,6 +376,68 @@ export const CompleteRentalModal = ({ isOpen, onClose, onSuccess, rental }) => {
             </div>
           </div>
         </div>
+
+        {/* Mandatory Return Inspection Checklist (Photos Optional) */}
+        {checklistItems.length > 0 && (
+          <div className="p-4 bg-slate-50 rounded-2xl border border-slate-200 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-xs font-extrabold text-slate-800 uppercase tracking-wider">
+                <ClipboardCheck className="w-4 h-4 text-primary-600" />
+                <span>Mandatory Return Inspection Checklist *</span>
+              </div>
+              <span className="text-[11px] text-slate-500">Checklist required • Photos optional</span>
+            </div>
+
+            <div className="max-h-56 overflow-y-auto divide-y divide-slate-200/70 bg-white rounded-xl border border-slate-200 px-3">
+              {checklistItems.map((item) => {
+                const st = inspectionResults[item.id] || { status: 'OK', notes: '', photoUrl: '' };
+                return (
+                  <div key={item.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="text-xs font-bold text-slate-800 block">{item.itemName}</span>
+                      <span className="text-[10px] font-semibold uppercase text-slate-400">{item.category}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      {['OK', 'NOT_OK', 'NOT_APPLICABLE'].map((statusOpt) => (
+                        <button
+                          key={statusOpt}
+                          type="button"
+                          onClick={() =>
+                            setInspectionResults((prev) => ({
+                              ...prev,
+                              [item.id]: { ...prev[item.id], status: statusOpt },
+                            }))
+                          }
+                          className={`px-2 py-1 text-[10px] font-bold rounded-md border transition ${
+                            st.status === statusOpt
+                              ? statusOpt === 'OK'
+                                ? 'bg-emerald-600 text-white border-emerald-600'
+                                : statusOpt === 'NOT_OK'
+                                ? 'bg-rose-600 text-white border-rose-600'
+                                : 'bg-slate-600 text-white border-slate-600'
+                              : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                          }`}
+                        >
+                          {statusOpt === 'NOT_OK' ? 'NOT OK' : statusOpt === 'NOT_APPLICABLE' ? 'N/A' : 'OK'}
+                        </button>
+                      ))}
+                      <label className="cursor-pointer inline-flex items-center gap-1 px-2 py-1 text-[10px] font-semibold rounded-md border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700">
+                        <Camera className="w-3 h-3" />
+                        <span>{uploadingItemId === item.id ? '...' : st.photoUrl ? 'Photo ✓' : 'Photo'}</span>
+                        <input
+                          type="file"
+                          accept="image/*"
+                          className="hidden"
+                          onChange={(e) => handleInspectionPhotoUpload(item.id, e.target.files[0])}
+                        />
+                      </label>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
 
         {/* Maintenance toggle */}
         <label className="flex items-center gap-3 p-3 bg-amber-50/60 rounded-xl border border-amber-200 cursor-pointer">

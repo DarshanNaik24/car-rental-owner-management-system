@@ -68,7 +68,8 @@ public class InspectionService {
 
         ChecklistItem item = new ChecklistItem();
         item.setItemName(name);
-        item.setCategory(request.getCategory() != null ? request.getCategory() : ChecklistCategory.OTHER);
+        String rawCat = request.getCategory();
+        item.setCategory((rawCat != null && !rawCat.trim().isEmpty()) ? rawCat.trim().toUpperCase() : "OTHER");
         item.setIsDefault(false);
         item.setIsActive(true);
 
@@ -84,6 +85,17 @@ public class InspectionService {
     }
 
     public InspectionResponse createOrUpdateInspection(CreateInspectionRequest request) {
+        if (request.getType() == InspectionType.INITIAL) {
+            return saveInitialInspection(request);
+        }
+        if (request.getRentalId() == null) {
+            throw new BusinessException("Rental ID is required for pickup and return inspections.");
+        }
+        if (request.getType() == InspectionType.RETURN
+                && (request.getResults() == null || request.getResults().isEmpty())) {
+            throw new BusinessException("Return inspection checklist is mandatory.");
+        }
+
         Long vehicleId = request.getVehicleId();
         if (vehicleId == null) {
             vehicleId = fetchVehicleIdFromRental(request.getRentalId());
@@ -101,16 +113,49 @@ public class InspectionService {
         inspection.setInspectionDatetime(request.getInspectionDatetime() != null ? request.getInspectionDatetime() : LocalDateTime.now());
         inspection.setInspectorNotes(request.getInspectorNotes());
 
+        return saveInspectionWithResults(inspection, existingOpt.isPresent(), request.getResults());
+    }
+
+    public InspectionResponse saveInitialInspection(CreateInspectionRequest request) {
+        if (request.getVehicleId() == null) {
+            throw new BusinessException("Vehicle ID is required for initial inspection.");
+        }
+        Vehicle vehicle = vehicleRepository.findById(request.getVehicleId())
+                .orElseThrow(() -> new ResourceNotFoundException("Vehicle not found with id: " + request.getVehicleId()));
+
+        Optional<Inspection> existingOpt = inspectionRepository.findByVehicleIdAndRentalIdIsNullAndType(
+                vehicle.getId(), InspectionType.INITIAL);
+        Inspection inspection = existingOpt.orElseGet(Inspection::new);
+
+        inspection.setRentalId(null);
+        inspection.setVehicle(vehicle);
+        inspection.setType(InspectionType.INITIAL);
+        inspection.setInspectionDatetime(request.getInspectionDatetime() != null ? request.getInspectionDatetime() : LocalDateTime.now());
+        inspection.setInspectorNotes(request.getInspectorNotes());
+
+        return saveInspectionWithResults(inspection, existingOpt.isPresent(), request.getResults());
+    }
+
+    @Transactional(readOnly = true)
+    public InspectionResponse getInitialInspectionByVehicle(Long vehicleId) {
+        return inspectionRepository.findByVehicleIdAndRentalIdIsNullAndType(vehicleId, InspectionType.INITIAL)
+                .map(InspectionResponse::fromEntity)
+                .orElse(null);
+    }
+
+    private InspectionResponse saveInspectionWithResults(Inspection inspection,
+                                                         boolean isUpdate,
+                                                         List<InspectionResultRequest> requestResults) {
         Inspection savedInspection = inspectionRepository.save(inspection);
 
-        if (existingOpt.isPresent()) {
+        if (isUpdate) {
             inspectionResultRepository.deleteAll(savedInspection.getResults());
             savedInspection.getResults().clear();
         }
 
         List<InspectionResult> resultsToSave = new ArrayList<>();
-        if (request.getResults() != null) {
-            for (InspectionResultRequest resultReq : request.getResults()) {
+        if (requestResults != null) {
+            for (InspectionResultRequest resultReq : requestResults) {
                 ChecklistItem item = checklistItemRepository.findById(resultReq.getChecklistItemId())
                         .orElseThrow(() -> new ResourceNotFoundException("Checklist item not found: " + resultReq.getChecklistItemId()));
 
@@ -168,26 +213,31 @@ public class InspectionService {
         Optional<Inspection> pickupOpt = inspectionRepository.findByRentalIdAndType(rentalId, InspectionType.PICKUP);
         Optional<Inspection> returnOpt = inspectionRepository.findByRentalIdAndType(rentalId, InspectionType.RETURN);
 
+        // If no rental-specific PICKUP inspection was recorded, fall back to the vehicle's INITIAL (default) inspection
+        Vehicle vehicle = pickupOpt.map(Inspection::getVehicle)
+                .or(() -> returnOpt.map(Inspection::getVehicle))
+                .orElse(null);
+        Long resolvedVehicleId = vehicle != null ? vehicle.getId() : null;
+        if (resolvedVehicleId == null) {
+            try {
+                resolvedVehicleId = fetchVehicleIdFromRental(rentalId);
+                vehicle = vehicleRepository.findById(resolvedVehicleId).orElse(null);
+            } catch (Exception ignored) {
+            }
+        }
+        if (pickupOpt.isEmpty() && resolvedVehicleId != null) {
+            pickupOpt = inspectionRepository.findByVehicleIdAndRentalIdIsNullAndType(
+                    resolvedVehicleId, InspectionType.INITIAL);
+        }
+
         InspectionComparisonResponse comparison = new InspectionComparisonResponse();
         comparison.setRentalId(rentalId);
         comparison.setHasPickupInspection(pickupOpt.isPresent());
         comparison.setHasReturnInspection(returnOpt.isPresent());
 
-        Vehicle vehicle = pickupOpt.map(Inspection::getVehicle)
-                .or(() -> returnOpt.map(Inspection::getVehicle))
-                .orElse(null);
         if (vehicle != null) {
             comparison.setVehicleId(vehicle.getId());
             comparison.setVehicleRegistration(vehicle.getRegistrationNumber());
-        } else {
-            try {
-                Long vehicleId = fetchVehicleIdFromRental(rentalId);
-                vehicleRepository.findById(vehicleId).ifPresent(v -> {
-                    comparison.setVehicleId(v.getId());
-                    comparison.setVehicleRegistration(v.getRegistrationNumber());
-                });
-            } catch (Exception ignored) {
-            }
         }
 
         Map<Long, InspectionResult> pickupMap = new HashMap<>();

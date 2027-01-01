@@ -1,13 +1,12 @@
 package com.carrental.inspection.dto;
 
-import com.carrental.inspection.entity.ChecklistCategory;
 import com.carrental.inspection.entity.ChecklistItem;
 
 public class ChecklistItemResponse {
 
     private Long id;
     private String itemName;
-    private ChecklistCategory category;
+    private String category;
     private Boolean isDefault;
     private Boolean isActive;
 
@@ -41,11 +40,11 @@ public class ChecklistItemResponse {
         this.itemName = itemName;
     }
 
-    public ChecklistCategory getCategory() {
+    public String getCategory() {
         return category;
     }
 
-    public void setCategory(ChecklistCategory category) {
+    public void setCategory(String category) {
         this.category = category;
     }
 

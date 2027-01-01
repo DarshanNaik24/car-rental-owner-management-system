@@ -1,6 +1,5 @@
 package com.carrental.inspection.dto;
 
-import com.carrental.inspection.entity.ChecklistCategory;
 import com.carrental.inspection.entity.InspectionStatus;
 
 import java.util.ArrayList;
@@ -24,7 +23,7 @@ public class InspectionComparisonResponse {
     public static class ComparisonItem {
         private Long checklistItemId;
         private String itemName;
-        private ChecklistCategory category;
+        private String category;
 
         private InspectionStatus pickupStatus;
         private String pickupNotes;
@@ -55,11 +54,11 @@ public class InspectionComparisonResponse {
             this.itemName = itemName;
         }
 
-        public ChecklistCategory getCategory() {
+        public String getCategory() {
             return category;
         }
 
-        public void setCategory(ChecklistCategory category) {
+        public void setCategory(String category) {
             this.category = category;
         }
 

@@ -51,6 +51,18 @@ public class InspectionController {
         return ResponseEntity.ok(ApiResponse.ok("Inspection saved successfully", response));
     }
 
+    @GetMapping("/vehicle/{vehicleId}/initial")
+    public ResponseEntity<ApiResponse<InspectionResponse>> getInitialInspection(@PathVariable Long vehicleId) {
+        return ResponseEntity.ok(ApiResponse.ok(inspectionService.getInitialInspectionByVehicle(vehicleId)));
+    }
+
+    @PostMapping("/initial")
+    public ResponseEntity<ApiResponse<InspectionResponse>> saveInitialInspection(
+            @Valid @RequestBody CreateInspectionRequest request) {
+        InspectionResponse response = inspectionService.saveInitialInspection(request);
+        return ResponseEntity.ok(ApiResponse.ok("Default initial inspection saved successfully", response));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<ApiResponse<InspectionResponse>> getInspectionById(@PathVariable Long id) {
         InspectionResponse response = inspectionService.getInspectionById(id);

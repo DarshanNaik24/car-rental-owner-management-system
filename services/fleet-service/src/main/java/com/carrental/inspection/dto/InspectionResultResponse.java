@@ -1,6 +1,5 @@
 package com.carrental.inspection.dto;
 
-import com.carrental.inspection.entity.ChecklistCategory;
 import com.carrental.inspection.entity.InspectionResult;
 import com.carrental.inspection.entity.InspectionStatus;
 
@@ -9,7 +8,7 @@ public class InspectionResultResponse {
     private Long id;
     private Long checklistItemId;
     private String itemName;
-    private ChecklistCategory category;
+    private String category;
     private InspectionStatus status;
     private String notes;
     private String photoUrl;
@@ -56,11 +55,11 @@ public class InspectionResultResponse {
         this.itemName = itemName;
     }
 
-    public ChecklistCategory getCategory() {
+    public String getCategory() {
         return category;
     }
 
-    public void setCategory(ChecklistCategory category) {
+    public void setCategory(String category) {
         this.category = category;
     }
 

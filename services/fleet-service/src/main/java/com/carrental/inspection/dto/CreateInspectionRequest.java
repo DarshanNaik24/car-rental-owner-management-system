@@ -10,7 +10,6 @@ import java.util.List;
 
 public class CreateInspectionRequest {
 
-    @NotNull(message = "Rental ID is required")
     private Long rentalId;
 
     private Long vehicleId;

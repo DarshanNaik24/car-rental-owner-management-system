@@ -26,6 +26,7 @@ export const InspectionsPage = ({ onSelectRental }) => {
   const [isAddChecklistModalOpen, setIsAddChecklistModalOpen] = useState(false);
   const [newItemName, setNewItemName] = useState('');
   const [newItemCategory, setNewItemCategory] = useState('ACCESSORIES');
+  const [customCategoryName, setCustomCategoryName] = useState('');
   const [isSubmittingItem, setIsSubmittingItem] = useState(false);
 
   // Compare Inspection Modal
@@ -51,15 +52,24 @@ export const InspectionsPage = ({ onSelectRental }) => {
   const handleCreateChecklistItem = async (e) => {
     e.preventDefault();
     if (!newItemName.trim()) return;
+    const resolvedCategory =
+      newItemCategory === 'OTHER'
+        ? customCategoryName.trim().toUpperCase()
+        : newItemCategory;
+    if (!resolvedCategory) {
+      error('Please enter a custom category name');
+      return;
+    }
 
     try {
       setIsSubmittingItem(true);
       await inspectionApi.createChecklistItem({
         itemName: newItemName.trim(),
-        category: newItemCategory,
+        category: resolvedCategory,
       });
       success('Checklist item added');
       setNewItemName('');
+      setCustomCategoryName('');
       setIsAddChecklistModalOpen(false);
       loadChecklistItems();
     } catch (err) {
@@ -79,7 +89,10 @@ export const InspectionsPage = ({ onSelectRental }) => {
     }
   };
 
-  const categories = ['INTERIOR', 'EXTERIOR', 'MECHANICAL', 'ACCESSORIES', 'OTHER'];
+  const defaultOrder = ['INTERIOR', 'EXTERIOR', 'MECHANICAL', 'ACCESSORIES'];
+  const dynamicCategories = Array.from(new Set(checklistItems.map((i) => i.category)))
+    .filter((c) => !defaultOrder.includes(c));
+  const categories = [...defaultOrder, ...dynamicCategories];
 
   return (
     <div className="space-y-6">
@@ -243,9 +256,25 @@ export const InspectionsPage = ({ onSelectRental }) => {
               <option value="INTERIOR">Interior</option>
               <option value="EXTERIOR">Exterior</option>
               <option value="MECHANICAL">Mechanical</option>
-              <option value="OTHER">Other</option>
+              <option value="OTHER">Other (Custom Category)</option>
             </select>
           </div>
+
+          {newItemCategory === 'OTHER' && (
+            <div>
+              <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
+                Custom Category Name *
+              </label>
+              <input
+                type="text"
+                value={customCategoryName}
+                onChange={(e) => setCustomCategoryName(e.target.value)}
+                placeholder="e.g. Safety, Documents, Electronics"
+                required
+                className="w-full px-3 py-2 text-sm rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-primary-500"
+              />
+            </div>
+          )}
 
           <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
             <button
